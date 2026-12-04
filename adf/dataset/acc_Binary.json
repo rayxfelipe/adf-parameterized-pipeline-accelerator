@@ -1,0 +1,21 @@
+{
+  "name": "acc_Binary",
+  "properties": {
+    "description": "Copy a single literal blob without parsing or transforming its bytes.",
+    "linkedServiceName": { "referenceName": "acc_BlobStorage", "type": "LinkedServiceReference" },
+    "parameters": {
+      "pContainer": { "type": "String" },
+      "pFolder": { "type": "String" },
+      "pFile": { "type": "String" }
+    },
+    "type": "Binary",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobStorageLocation",
+        "container": { "value": "@dataset().pContainer", "type": "Expression" },
+        "folderPath": { "value": "@dataset().pFolder", "type": "Expression" },
+        "fileName": { "value": "@dataset().pFile", "type": "Expression" }
+      }
+    }
+  }
+}

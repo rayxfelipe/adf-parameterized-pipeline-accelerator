@@ -2,6 +2,20 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Accelerator: Deploy event-driven tracked copy",
+      "type": "process",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}\\scripts\\Deploy-EventCopy.ps1"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Accelerator: Test event-driven tracked copy",
+      "type": "process",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}\\tests\\Test-EventCopy.ps1"],
+      "problemMatcher": []
+    },
+    {
       "label": "Accelerator: Validate locally",
       "type": "process",
       "command": "pwsh",

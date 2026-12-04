@@ -1,0 +1,145 @@
+{
+  "name": "acc_CopyNewBlob",
+  "properties": {
+    "description": "Atomically claim an immutable source path, copy its exact bytes to curated, then record completion. Duplicate events do not copy again.",
+    "folder": { "name": "Accelerator" },
+    "concurrency": 10,
+    "parameters": {
+      "pFolderPath": { "type": "String" },
+      "pFileName": { "type": "String" }
+    },
+    "variables": { "vDisposition": { "type": "String" } },
+    "activities": [
+      {
+        "name": "ClaimFile",
+        "type": "Script",
+        "policy": { "timeout": "0.00:10:00", "retry": 2, "retryIntervalInSeconds": 15 },
+        "linkedServiceName": {
+          "referenceName": "acc_AzureSql",
+          "type": "LinkedServiceReference",
+          "parameters": { "pDatabase": "acc_FileProcessing" }
+        },
+        "typeProperties": {
+          "scriptBlockExecutionTimeout": "00:02:00",
+          "scripts": [
+            {
+              "type": "Query",
+              "text": "__CLAIM_SQL__",
+              "parameters": [
+                { "name": "StorageAccount", "type": "String", "direction": "Input", "value": "__STORAGE_ACCOUNT__" },
+                { "name": "FolderPath", "type": "String", "direction": "Input", "value": { "value": "@pipeline().parameters.pFolderPath", "type": "Expression" } },
+                { "name": "FileName", "type": "String", "direction": "Input", "value": { "value": "@pipeline().parameters.pFileName", "type": "Expression" } },
+                { "name": "RunId", "type": "String", "direction": "Input", "value": { "value": "@pipeline().RunId", "type": "Expression" } }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "CopyOnlyIfClaimed",
+        "type": "IfCondition",
+        "dependsOn": [{ "activity": "ClaimFile", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "expression": { "value": "@equals(activity('ClaimFile').output.resultSets[0].rows[0].ShouldCopy,1)", "type": "Expression" },
+          "ifTrueActivities": [
+            {
+              "name": "CopyFileBytes",
+              "type": "Copy",
+              "policy": { "timeout": "0.00:15:00", "retry": 2, "retryIntervalInSeconds": 15 },
+              "inputs": [
+                {
+                  "referenceName": "acc_Binary", "type": "DatasetReference",
+                  "parameters": {
+                    "pContainer": "landing",
+                    "pFolder": { "value": "@activity('ClaimFile').output.resultSets[0].rows[0].SourceFolder", "type": "Expression" },
+                    "pFile": { "value": "@pipeline().parameters.pFileName", "type": "Expression" }
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "referenceName": "acc_Binary", "type": "DatasetReference",
+                  "parameters": {
+                    "pContainer": "curated",
+                    "pFolder": { "value": "@activity('ClaimFile').output.resultSets[0].rows[0].SinkFolder", "type": "Expression" },
+                    "pFile": { "value": "@pipeline().parameters.pFileName", "type": "Expression" }
+                  }
+                }
+              ],
+              "typeProperties": {
+                "source": { "type": "BinarySource", "storeSettings": { "type": "AzureBlobStorageReadSettings", "recursive": false, "deleteFilesAfterCompletion": false } },
+                "sink": { "type": "BinarySink", "storeSettings": { "type": "AzureBlobStorageWriteSettings", "copyBehavior": "PreserveHierarchy" } },
+                "enableStaging": false,
+                "validateDataConsistency": true,
+                "dataIntegrationUnits": 4,
+                "parallelCopies": 1
+              }
+            },
+            {
+              "name": "RecordCompleted",
+              "type": "Script",
+              "dependsOn": [{ "activity": "CopyFileBytes", "dependencyConditions": ["Succeeded"] }],
+              "policy": { "timeout": "0.00:10:00", "retry": 2, "retryIntervalInSeconds": 15 },
+              "linkedServiceName": {
+                "referenceName": "acc_AzureSql", "type": "LinkedServiceReference",
+                "parameters": { "pDatabase": "acc_FileProcessing" }
+              },
+              "typeProperties": {
+                "scripts": [
+                  {
+                    "type": "Query", "text": "__COMPLETE_SQL__",
+                    "parameters": [
+                      { "name": "FileKey", "type": "String", "direction": "Input", "value": { "value": "@activity('ClaimFile').output.resultSets[0].rows[0].FileKey", "type": "Expression" } },
+                      { "name": "RunId", "type": "String", "direction": "Input", "value": { "value": "@pipeline().RunId", "type": "Expression" } }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "RecordCopyFailure",
+              "type": "Script",
+              "dependsOn": [{ "activity": "CopyFileBytes", "dependencyConditions": ["Failed"] }],
+              "policy": { "timeout": "0.00:10:00", "retry": 2, "retryIntervalInSeconds": 15 },
+              "linkedServiceName": {
+                "referenceName": "acc_AzureSql", "type": "LinkedServiceReference",
+                "parameters": { "pDatabase": "acc_FileProcessing" }
+              },
+              "typeProperties": {
+                "scripts": [
+                  {
+                    "type": "Query", "text": "__FAIL_SQL__",
+                    "parameters": [
+                      { "name": "FileKey", "type": "String", "direction": "Input", "value": { "value": "@activity('ClaimFile').output.resultSets[0].rows[0].FileKey", "type": "Expression" } },
+                      { "name": "RunId", "type": "String", "direction": "Input", "value": { "value": "@pipeline().RunId", "type": "Expression" } },
+                      { "name": "ErrorMessage", "type": "String", "direction": "Input", "value": { "value": "@string(activity('CopyFileBytes').error)", "type": "Expression" } }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "FailCopy",
+              "type": "Fail",
+              "dependsOn": [{ "activity": "RecordCopyFailure", "dependencyConditions": ["Completed"] }],
+              "typeProperties": {
+                "errorCode": "FILE_COPY_FAILED",
+                "message": "Copy failed. Inspect CopyFileBytes and RecordCopyFailure; the ledger is retryable only if the failure record succeeded."
+              }
+            }
+          ],
+          "ifFalseActivities": [
+            {
+              "name": "SkipDuplicate",
+              "type": "SetVariable",
+              "typeProperties": {
+                "variableName": "vDisposition",
+                "value": { "value": "@activity('ClaimFile').output.resultSets[0].rows[0].Disposition", "type": "Expression" }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "acc_InitializeFileTracking",
+  "properties": {
+    "description": "Bootstrap-only: initialize the dedicated ledger table and factory identity. Temporarily requires SQL administrator access.",
+    "folder": { "name": "Accelerator/Helpers" },
+    "parameters": { "pFactoryClientId": { "type": "String" } },
+    "activities": [
+      {
+        "name": "InitializeTracking",
+        "type": "Script",
+        "policy": { "timeout": "0.00:15:00", "retry": 2, "retryIntervalInSeconds": 60 },
+        "linkedServiceName": {
+          "referenceName": "acc_AzureSql", "type": "LinkedServiceReference",
+          "parameters": { "pDatabase": "acc_FileProcessing" }
+        },
+        "typeProperties": {
+          "scripts": [
+            {
+              "type": "Query", "text": "__INITIALIZE_SQL__",
+              "parameters": [
+                { "name": "FactoryClientId", "type": "String", "direction": "Input", "value": { "value": "@pipeline().parameters.pFactoryClientId", "type": "Expression" } }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

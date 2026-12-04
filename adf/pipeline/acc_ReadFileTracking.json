@@ -1,0 +1,30 @@
+{
+  "name": "acc_ReadFileTracking",
+  "properties": {
+    "description": "Read the latest 100 ledger entries or one exact source path through the existing private SQL endpoint.",
+    "folder": { "name": "Accelerator/Helpers" },
+    "parameters": { "pSourcePath": { "type": "String", "defaultValue": "" } },
+    "activities": [
+      {
+        "name": "ReadTracking",
+        "type": "Script",
+        "policy": { "timeout": "0.00:10:00", "retry": 2, "retryIntervalInSeconds": 15 },
+        "linkedServiceName": {
+          "referenceName": "acc_AzureSql", "type": "LinkedServiceReference",
+          "parameters": { "pDatabase": "acc_FileProcessing" }
+        },
+        "typeProperties": {
+          "scripts": [
+            {
+              "type": "Query",
+              "text": "SELECT TOP (100) CONVERT(varchar(64),FileKey,2) AS FileKey, SourcePath, SinkPath, Status, CONVERT(varchar(36),OwnerRunId) AS OwnerRunId, AttemptCount, CreatedAtUtc, UpdatedAtUtc, CompletedAtUtc, ErrorMessage FROM dbo.FileProcessing WHERE @SourcePath=N'' OR SourcePath=@SourcePath COLLATE Latin1_General_100_BIN2 ORDER BY UpdatedAtUtc DESC;",
+              "parameters": [
+                { "name": "SourcePath", "type": "String", "direction": "Input", "value": { "value": "@pipeline().parameters.pSourcePath", "type": "Expression" } }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -184,3 +184,5 @@ foreach ($template in @('sql-managed-network', 'sql-restore')) {
     if ($LASTEXITCODE -ne 0) { throw "Bicep build failed for $template." }
 }
 Write-Host 'PASS: optional SQL restore Bicep builds'
+
+& (Join-Path $PSScriptRoot 'Test-EventCopyLocal.ps1')

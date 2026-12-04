@@ -178,6 +178,20 @@ This separate demo adds a small Azure SQL logical server/database and private AD
 
 For Studio parameters, deployment/security details, rule extension, costs, and tests, see the **[SQL backup validation walkthrough](docs/sql-backup-validation-walkthrough.md)**. This is optional and is not deployed by the original Blob quick start.
 
+## Optional: event-driven file copy with processing tracking
+
+`acc_OnBlobCreated` runs **acc_CopyNewBlob** for each committed file under `landing/event-inbox/`. It copies the original bytes to `curated/event-copies/event-inbox/`, leaving the source intact. Different files can run concurrently; an atomic SQL ledger prevents overlapping copies of the same immutable source path and skips completed files on duplicate events.
+
+This optional example reuses the SQL demo's private server/connectivity and adds a separate small tracking database:
+
+```powershell
+.\scripts\Deploy-EventCopy.ps1
+```
+
+Use **unique delivery paths** for new content; overwrites at a completed path are considered duplicates. See the [event-driven copy walkthrough](docs/event-driven-copy-walkthrough.md) for deployment, perimeter/network prerequisites, monitoring, failed-run recovery, guarantees/limitations, and cloud tests.
+
+**Governed-environment status:** copy/tracking is deployed, but the current enforced-perimeter environment returns HTTP 403 while configuring storage notifications. The trigger remains Stopped; automatic arrival processing is not yet verified. See the walkthrough's network section before assuming this optional feature is active.
+
 ## VS Code
 
 Open [ADF-Parameterized-Pipeline.code-workspace](ADF-Parameterized-Pipeline.code-workspace), accept the recommended Bicep and PowerShell extensions, and use **Terminal > Run Task > Accelerator: ...**.

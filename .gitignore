@@ -8,3 +8,4 @@ infra/modules/*.json
 *.log
 .DS_Store
 Thumbs.db
+infra/event-copy.json

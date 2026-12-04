@@ -76,6 +76,23 @@ function Invoke-AdfPipeline {
         Start-Sleep -Seconds 10
     } while ($true)
 
+    $result = @{
+        pipelineName = $PipelineName
+        runId = $runId
+        status = $run.status
+        message = $run.message
+        activities = @(Get-AdfActivityRuns -Deployment $Deployment -RunId $runId)
+    }
+    if ($run.status -ne 'Succeeded' -and -not $AllowFailure) {
+        throw ($result | ConvertTo-Json -Depth 30)
+    }
+    $result
+}
+
+function Get-AdfActivityRuns {
+    param([Parameter(Mandatory)][hashtable] $Deployment, [Parameter(Mandatory)][string] $RunId)
+    $factoryUrl = "https://management.azure.com$($Deployment.factoryResourceId)"
+    $tempFile = Join-Path ([IO.Path]::GetTempPath()) "adf-activities-$([guid]::NewGuid()).json"
     $body = @{
         lastUpdatedAfter = [DateTime]::UtcNow.AddDays(-1).ToString('o')
         lastUpdatedBefore = [DateTime]::UtcNow.AddDays(1).ToString('o')
@@ -102,17 +119,7 @@ function Invoke-AdfPipeline {
     finally {
         if (Test-Path -LiteralPath $tempFile) { Remove-Item -LiteralPath $tempFile }
     }
-    $result = @{
-        pipelineName = $PipelineName
-        runId = $runId
-        status = $run.status
-        message = $run.message
-        activities = $activities.ToArray()
-    }
-    if ($run.status -ne 'Succeeded' -and -not $AllowFailure) {
-        throw ($result | ConvertTo-Json -Depth 30)
-    }
-    $result
+    $activities.ToArray()
 }
 
 function Send-Samples {

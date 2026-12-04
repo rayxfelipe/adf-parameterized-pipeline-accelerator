@@ -1,0 +1,22 @@
+{
+  "name": "acc_OnBlobCreated",
+  "properties": {
+    "description": "One run per BlobCreated event under landing/event-inbox. The pipeline ledger handles redelivery.",
+    "type": "BlobEventsTrigger",
+    "typeProperties": {
+      "scope": "__STORAGE_RESOURCE_ID__",
+      "blobPathBeginsWith": "/landing/blobs/event-inbox/",
+      "ignoreEmptyBlobs": false,
+      "events": ["Microsoft.Storage.BlobCreated"]
+    },
+    "pipelines": [
+      {
+        "pipelineReference": { "referenceName": "acc_CopyNewBlob", "type": "PipelineReference" },
+        "parameters": {
+          "pFolderPath": "@triggerBody().folderPath",
+          "pFileName": "@triggerBody().fileName"
+        }
+      }
+    ]
+  }
+}
