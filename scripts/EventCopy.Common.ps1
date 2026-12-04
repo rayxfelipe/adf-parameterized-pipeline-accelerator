@@ -1,6 +1,41 @@
 #Requires -Version 7.2
 . (Join-Path $PSScriptRoot 'SqlRestore.Common.ps1')
 
+function Get-RegionalEventGridPrefixes {
+    param([Parameter(Mandatory)][hashtable] $ServiceTags, [Parameter(Mandatory)][string] $Location)
+
+    $eventGrid = @($ServiceTags.values | Where-Object { $_.name -eq 'AzureEventGrid' })
+    $region = @($ServiceTags.values | Where-Object { $_.name -eq "AzureCloud.$Location" })
+    if ($eventGrid.Count -ne 1 -or $region.Count -ne 1) {
+        throw "Cannot uniquely resolve AzureEventGrid and AzureCloud.$Location service tags."
+    }
+    function ConvertTo-Ipv4Prefix {
+        param([string] $Cidr)
+        $parts = $Cidr.Split('/')
+        if ($parts.Count -ne 2) { throw "Invalid service-tag IPv4 CIDR: $Cidr" }
+        $length = [int]$parts[1]
+        if ($length -lt 1 -or $length -gt 32) { throw "Unsafe service-tag IPv4 CIDR: $Cidr" }
+        $bytes = [Net.IPAddress]::Parse($parts[0]).GetAddressBytes()
+        if ($bytes.Length -ne 4) { throw "Expected an IPv4 service-tag CIDR: $Cidr" }
+        $bits = ($bytes | ForEach-Object { [Convert]::ToString($_, 2).PadLeft(8, '0') }) -join ''
+        @{ cidr = $Cidr; bits = $bits.Substring(0, $length) }
+    }
+    $serviceNetworks = @($eventGrid[0].properties.addressPrefixes | Where-Object { $_ -notmatch ':' } |
+        ForEach-Object { ConvertTo-Ipv4Prefix -Cidr $_ })
+    $regionNetworks = @($region[0].properties.addressPrefixes | Where-Object { $_ -notmatch ':' } |
+        ForEach-Object { ConvertTo-Ipv4Prefix -Cidr $_ })
+    $prefixes = @(
+        foreach ($service in $serviceNetworks) {
+            foreach ($network in $regionNetworks) {
+                if ($service.bits.StartsWith($network.bits, [StringComparison]::Ordinal)) { $service.cidr }
+                elseif ($network.bits.StartsWith($service.bits, [StringComparison]::Ordinal)) { $network.cidr }
+            }
+        }
+    ) | Sort-Object -Unique
+    if (@($prefixes).Count -eq 0) { throw "No regional Event Grid IPv4 prefixes found for $Location." }
+    $prefixes
+}
+
 function Publish-EventCopyAssets {
     param([Parameter(Mandatory)][hashtable] $Deployment,
         [string] $OutputDirectory = (Join-Path $script:ProjectRoot '.local\event-copy-assets'))

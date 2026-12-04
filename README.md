@@ -190,7 +190,7 @@ This optional example reuses the SQL demo's private server/connectivity and adds
 
 Use **unique delivery paths** for new content; overwrites at a completed path are considered duplicates. See the [event-driven copy walkthrough](docs/event-driven-copy-walkthrough.md) for deployment, perimeter/network prerequisites, monitoring, failed-run recovery, guarantees/limitations, and cloud tests.
 
-**Governed-environment status:** copy/tracking is deployed, but the current enforced-perimeter environment returns HTTP 403 while configuring storage notifications. The trigger remains Stopped; automatic arrival processing is not yet verified. See the walkthrough's network section before assuming this optional feature is active.
+**Governed environments:** the storage-notification 403 was resolved with a narrowly scoped regional Event Grid perimeter rule, without disabling enforcement or enabling shared keys/all-networks access. The subscription is Enabled and the trigger is Started. See the walkthrough's network section for the optional, previewable `Set-EventCopyNetwork.ps1` prerequisite and real-event verification.
 
 ## VS Code
 

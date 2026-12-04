@@ -30,13 +30,30 @@ The deployer previews/provisions only the tracking database, temporarily bootstr
 
 ### Storage behind an enforced Network Security Perimeter
 
-Trusted-service firewall exceptions alone do not bypass an enforced perimeter. Storage-notification setup can fail with HTTP 403 even when ADF copies work. The deployer deliberately makes **no storage networking or perimeter-rule changes**.
+Trusted-service firewall exceptions alone do not bypass an enforced perimeter. Event Grid's storage-notification configuration uses a different network path from ADF's managed-identity Blob access. It can fail with HTTP 403 even when the copy activity works. The normal deployer deliberately makes **no storage networking or perimeter-rule changes**.
 
-If provisioning returns 403, inspect source-side storage/perimeter diagnostics and engage the network owner or Azure Support. The diagnostic destination must belong to the same perimeter; otherwise logs may not flow. Verify the effective configuration and allow ingestion time before concluding no request was blocked. Do not mark the trigger ready just because pipeline publication succeeded. Do not weaken network restrictions to hide activation failures.
+The verified fix in the governed demonstration environment is an inbound rule limited to **Microsoft-published Event Grid IPv4 addresses in the storage account's region**. Source logs showed `GetBlobServiceProperties` returning 403 before the rule, then 200 and a successful `SetBlobServiceProperties` (202) after it. The subscription became **Enabled**, the trigger became **Started**, and real BlobCreated events produced separate successful copies. This was not a missing factory Blob permission or a reason to enable shared keys.
 
-**Current governed-environment limitation:** storage-notification configuration returned HTTP 403 while the private SQL ledger and binary-copy pipeline worked. Subscription-based access and a bounded test of Microsoft's documented Scuba IPv4 ranges did not resolve activation; the additional test rules were removed. The trigger remains **Stopped** pending an approved platform/network resolution. Manual copy/tracking validation does not prove automatic event delivery.
+After network-owner review, preview and apply the optional, separate network setup:
 
-The local suite and live manual tests passed: five distinct concurrent files retained their sources and matched expected output sizes/MD5, five completed-file duplicates skipped, overlapping claims did not copy concurrently, and a failed copy was recorded and successfully retried. Existing pipeline definitions and original storage/SQL security settings were preserved. Temporary diagnostic resources were removed after no source-side records arrived during the bounded investigation; the exact rejecting source IP/rule remains unestablished.
+```powershell
+.\scripts\Set-EventCopyNetwork.ps1 `
+  -PerimeterName '<existing-perimeter-name>' `
+  -PerimeterProfileName '<associated-profile-name>' -Preview
+
+.\scripts\Set-EventCopyNetwork.ps1 `
+  -PerimeterName '<existing-perimeter-name>' `
+  -PerimeterProfileName '<associated-profile-name>'
+
+# If the database and pipelines are already deployed:
+.\scripts\Deploy-EventCopy.ps1 -PublishOnly
+```
+
+The operator needs permission to update access rules on that perimeter. The script verifies that the named profile already protects the deployed account in **Enforced** mode. It retrieves the current `AzureEventGrid` and `AzureCloud.<storage-region>` service tags, intersects their IPv4 ranges, and previews/deploys only `eventgrid-<region>-setup`. The verified West US 2 deployment uses 12 prefixes; do not hard-code that count or substitute the global Event Grid ranges. Scuba ranges did not resolve this failure and were removed.
+
+This rule is a network exception, **not** a data-access grant. It applies to all resources associated with that profile, so review profile membership and use an approved, appropriately scoped profile. The script does not change the association, disable enforcement, enable public access from all networks, enable shared keys/anonymous access, or replace other rules. Refresh it as Microsoft updates the service tags; the exact named rule is owned and updated by this script.
+
+Do not mark the trigger ready just because pipeline publication succeeded: verify subscription `Enabled`, runtime `Started`, and actual file-arrival runs. If 403 persists in another environment, inspect source-side storage/perimeter diagnostics before adding other permissions/ranges. The diagnostic destination must belong to the same perimeter; otherwise logs may not flow. Allow ingestion time and generate a known allowed/denied probe to verify capture. Do not weaken network restrictions to hide activation failures.
 
 ## Run and inspect
 
@@ -134,6 +151,8 @@ Then manually trigger the original path. Never clear all InProgress rows, delete
 
 Cloud tests upload five synthetic files via the existing ADF seeder (no workstation firewall exception), wait for **actual storage-event-triggered runs**, inspect distinct ledger entries, validate source retention and exact expected UTF-8 byte length/MD5, run concurrent duplicates, and exercise a failed claim followed by event-driven recovery. Temporary test pipelines are removed in `finally`. Synthetic files/ledger entries remain under a unique `test-...` delivery folder for inspection; evidence is Git-ignored in `.local/event-copy-test-results.json`. Negative scenarios intentionally create red ADF runs.
 
+The full cloud suite passed against the live BlobCreated trigger after the regional Event Grid rule was applied, including automatic recovery when a previously missing file arrived. The local suite and existing file-existence regression tests also passed.
+
 For diagnosis when event activation is blocked, `.\tests\Test-EventCopy.ps1 -ManualOnly` runs the same concurrent copy, integrity, duplicate, and failed-claim recovery checks using explicit pipeline invocations. Its separate `.local/event-copy-manual-test-results.json` report records `manualOnly=true`. It does **not** validate or claim working automatic triggering; the default test still requires a Started trigger and real BlobCreated runs.
 
 The editable SQL is in [claim-file.sql](../sql/claim-file.sql), [complete-file.sql](../sql/complete-file.sql), and [fail-file.sql](../sql/fail-file.sql). The publisher embeds the canonical files with bound SQL parameters, not string-concatenated filenames. Republish SQL/pipeline changes with:
@@ -152,5 +171,6 @@ The extra Basic tracking database is always-on and incurs charges, as do ADF act
 - [Subscribe a trigger to events](https://learn.microsoft.com/rest/api/datafactory/triggers/subscribe-to-events)
 - [Enforced perimeter behavior for Storage](https://learn.microsoft.com/azure/storage/common/storage-network-security-perimeter)
 - [Perimeter diagnostics and destination requirements](https://learn.microsoft.com/azure/private-link/network-security-perimeter-diagnostic-logs)
+- [Event Grid network security and service tags](https://learn.microsoft.com/azure/event-grid/network-security)
 - [SQL application locks](https://learn.microsoft.com/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql)
 - [ADF binary-copy consistency verification](https://learn.microsoft.com/azure/data-factory/copy-activity-data-consistency)

@@ -7,6 +7,22 @@ function Assert-True {
     if (-not $Condition) { throw $Message }
 }
 
+$tags = @{ values = @(
+    @{ name = 'AzureEventGrid'; properties = @{ addressPrefixes = @('10.1.0.0/16', '10.2.0.0/24', '10.2.0.0/24', '10.3.0.0/24', '2001:db8::/32') } },
+    @{ name = 'AzureCloud.westus2'; properties = @{ addressPrefixes = @('10.1.0.0/24', '10.2.0.0/16', '2001:db8::/32') } }
+) }
+$prefixes = @(Get-RegionalEventGridPrefixes -ServiceTags $tags -Location 'westus2')
+Assert-True (($prefixes -join ',') -ceq '10.1.0.0/24,10.2.0.0/24') 'Intersect both subnet containment directions; exclude other regions, IPv6 and duplicates.'
+$missingRegionRejected = $false
+try { $null = Get-RegionalEventGridPrefixes -ServiceTags $tags -Location 'missing' }
+catch { $missingRegionRejected = $_.Exception.Message -like 'Cannot uniquely resolve*' }
+Assert-True $missingRegionRejected 'Missing service tags must fail rather than allow global ranges.'
+$tags.values[0].properties.addressPrefixes = @('0.0.0.0/0')
+$unsafeRejected = $false
+try { $null = Get-RegionalEventGridPrefixes -ServiceTags $tags -Location 'westus2' }
+catch { $unsafeRejected = $_.Exception.Message -like 'Unsafe service-tag IPv4 CIDR*' }
+Assert-True $unsafeRejected 'Refuse an all-networks service-tag prefix.'
+
 $pipeline = Get-Content -Raw (Join-Path $script:ProjectRoot 'adf\pipeline\acc_CopyNewBlob.json') | ConvertFrom-Json -AsHashtable
 foreach ($match in [regex]::Matches(($pipeline | ConvertTo-Json -Depth 100), 'pipeline\(\)\.parameters\.(\w+)')) {
     Assert-True ($pipeline.properties.parameters.ContainsKey($match.Groups[1].Value)) "Unbound event copy parameter: $match"
@@ -79,4 +95,6 @@ Assert-True ($failed.dependsOn[0].dependencyConditions[0] -eq 'Failed') 'A faile
 }
 & az bicep build --file (Join-Path $script:ProjectRoot 'infra\event-copy.bicep') --outfile (Join-Path $script:ProjectRoot '.local\event-copy.json')
 if ($LASTEXITCODE -ne 0) { throw 'Tracking database Bicep build failed.' }
+& az bicep build --file (Join-Path $script:ProjectRoot 'infra\event-copy-network.bicep') --outfile (Join-Path $script:ProjectRoot '.local\event-copy-network.json')
+if ($LASTEXITCODE -ne 0) { throw 'Regional Event Grid perimeter rule Bicep build failed.' }
 Write-Host 'PASS: event copy bindings, source retention, completion/failure ordering, trigger mapping, canonical publication, and Bicep'

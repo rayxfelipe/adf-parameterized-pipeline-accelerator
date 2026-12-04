@@ -9,3 +9,4 @@ infra/modules/*.json
 .DS_Store
 Thumbs.db
 infra/event-copy.json
+infra/event-copy-network.json
