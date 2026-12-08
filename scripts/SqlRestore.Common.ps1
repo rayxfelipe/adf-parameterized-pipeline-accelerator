@@ -111,7 +111,7 @@ function Wait-SqlBackupReady {
         $restoreTime = [DateTimeOffset]::UtcNow.AddMinutes(-10)
         if ($source.ContainsKey('earliestRestoreDate') -and $source.earliestRestoreDate) {
             $earliest = [DateTimeOffset]::Parse($source.earliestRestoreDate)
-            if ($earliest -gt $seedTime.AddMinutes(1)) { $restoreTime = $earliest }
+            if ($earliest -gt $restoreTime) { $restoreTime = $earliest }
             if ($source.status -eq 'Online' -and $restoreTime -ge $earliest -and $restoreTime -gt $seedTime.AddMinutes(1)) {
                 Write-Host "Backup window ready. Earliest restore: $earliest; demonstration restore point: $restoreTime"
                 return $restoreTime.ToUniversalTime().ToString('o')

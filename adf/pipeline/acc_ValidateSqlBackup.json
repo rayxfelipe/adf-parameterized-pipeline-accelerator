@@ -111,7 +111,7 @@
             "type": "Expression"
           },
           "body": {
-            "value": "@string(setProperty(setProperty(json('{\"sku\":{\"name\":\"Basic\",\"tier\":\"Basic\",\"capacity\":5},\"tags\":{\"feature\":\"sql-backup-validation\",\"temporary\":\"true\"}}'),'location',pipeline().parameters.pSqlLocation),'properties',setProperty(setProperty(json('{\"createMode\":\"PointInTimeRestore\",\"requestedBackupStorageRedundancy\":\"Local\"}'),'sourceDatabaseId',concat(pipeline().parameters.pSqlServerResourceId,'/databases/',pipeline().parameters.pSourceDatabase)),'restorePointInTime',variables('vRestorePointInTime'))))",
+            "value": "@string(setProperty(setProperty(json('{\"sku\":{\"name\":\"S3\",\"tier\":\"Standard\",\"capacity\":100},\"tags\":{\"feature\":\"sql-backup-validation\",\"temporary\":\"true\"}}'),'location',pipeline().parameters.pSqlLocation),'properties',setProperty(setProperty(json('{\"createMode\":\"PointInTimeRestore\",\"requestedBackupStorageRedundancy\":\"Local\"}'),'sourceDatabaseId',concat(pipeline().parameters.pSqlServerResourceId,'/databases/',pipeline().parameters.pSourceDatabase)),'restorePointInTime',variables('vRestorePointInTime'))))",
             "type": "Expression"
           },
           "authentication": { "type": "MSI", "resource": "https://management.azure.com/" }

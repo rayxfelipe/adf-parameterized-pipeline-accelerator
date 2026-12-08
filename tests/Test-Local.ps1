@@ -137,6 +137,30 @@ Write-Host 'PASS: complete activity-run pagination and late failure evidence'
 
 & {
     . (Join-Path $root 'scripts\SqlRestore.Common.ps1')
+    $now = [DateTimeOffset]::UtcNow
+    $earliest = $now.AddDays(-7)
+    function Invoke-Az {
+        @{ status = 'Online'; earliestRestoreDate = $earliest.ToString('o') }
+    }
+    $deployment = @{
+        seedCompletedAtUtc = $now.AddDays(-14).ToString('o')
+        sqlServerName = 'example'
+        sourceDatabaseName = 'acc_BackupSource'
+        resourceGroupName = 'example'
+        subscriptionId = 'example'
+    }
+    $point = [DateTimeOffset](Wait-SqlBackupReady -Deployment $deployment)
+    Assert-True ($point -ge $now.AddMinutes(-11) -and $point -le $now.AddMinutes(-9)) 'Refreshing an old demo must select a recent candidate, not the moving seven-day retention boundary.'
+
+    $earliest = $now.AddMinutes(-5)
+    $deployment.seedCompletedAtUtc = $now.AddMinutes(-30).ToString('o')
+    $point = [DateTimeOffset](Wait-SqlBackupReady -Deployment $deployment)
+    Assert-True ($point -eq $earliest) 'Initial backup readiness must not select a candidate before the earliest restorable time.'
+}
+Write-Host 'PASS: backup candidate selection for expired snapshots and initial backup windows'
+
+& {
+    . (Join-Path $root 'scripts\SqlRestore.Common.ps1')
     $published = [Collections.Generic.List[hashtable]]::new()
     function Invoke-Az {
         param([string[]] $Arguments)
